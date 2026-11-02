@@ -89,11 +89,16 @@ pub fn bench_bounds(c: &mut Criterion) {
         (vec![], "no-bounds"),
         (vec![Bound::Log], "log"),
         (vec![Bound::Int], "int"),
+        (vec![Bound::Pricing], "pricing"),
         (
             vec![Bound::Int, Bound::VecSimple, Bound::VecSmallFrags],
             "int-vec",
         ),
         (vec![Bound::Int, Bound::MatchableEdges], "int-matchable"),
+        (
+            vec![Bound::Int, Bound::Pricing, Bound::MatchableEdges],
+            "int-pricing-matchable",
+        ),
     ];
 
     // Run the benchmark for each dataset and bound list.
