@@ -88,7 +88,7 @@ pub fn bench_performance(c: &mut Criterion) {
                                 &matches,
                                 &state,
                                 best_index,
-                                &[Bound::Int, Bound::Pricing, Bound::MatchableEdges],
+                                &[Bound::Int, Bound::MatchableEdges],
                                 &mut cache,
                                 ParallelMode::DepthOne,
                                 None,
