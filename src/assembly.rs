@@ -195,7 +195,7 @@ pub fn recurse_index_search(
     // If search timed out, any bounds would prune this assembly state, or memoization is enabled
     // and this assembly state is preempted by the cached state, halt.
     if timed_out
-        || state_bounds(mol, state, best_index.load(Relaxed), bounds)
+        || state_bounds(mol, state, best_index.load(Relaxed), bounds, matches)
         || cache.memoize_state(mol, state)
     {
         return (
