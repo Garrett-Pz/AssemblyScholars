@@ -31,10 +31,12 @@ use clap::ValueEnum;
 use fraction::Fraction;
 
 use crate::{
-    molecule::{Bond, Element, Molecule}, state::State,
+    matches::Matches, molecule::{Bond, Element, Molecule}, state::State
 };
 
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::collections::HashSet;
+
 /// State and match bounds to prune assembly index search.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
 pub enum Bound {
@@ -101,6 +103,7 @@ pub(crate) fn state_bounds(
     state: &State,
     best_index: usize,
     bounds: &[Bound],
+    matches: &Matches
 ) -> bool {
     let fragments = state.fragments();
     let state_index = state.index();
@@ -110,7 +113,7 @@ pub(crate) fn state_bounds(
         let exceeds = match bound_type {
             Bound::Log => state_index - log_bound(fragments) >= best_index,
             Bound::Int => state_index - int_bound(fragments, largest_removed) >= best_index,
-            Bound::Pricing => state_index - pricing_bound(fragments, largest_removed) >= best_index,
+            Bound::Pricing => state_index - pricing_bound(fragments, largest_removed, matches) >= best_index,
             Bound::IntPricing => {
                 if largest_removed < get_m() {
                     let intbound = state_index - int_bound(fragments, largest_removed);
@@ -118,7 +121,7 @@ pub(crate) fn state_bounds(
                         return intbound >= best_index;
                     }
                 }
-                state_index - pricing_bound(fragments, largest_removed) >= best_index
+                state_index - pricing_bound(fragments, largest_removed, matches) >= best_index
             }
             Bound::VecSimple => {
                 state_index - vec_simple_bound(fragments, largest_removed, mol) >= best_index
@@ -333,7 +336,7 @@ fn usable_edges_bound(matchable_edge_masks: &[Vec<BitSet>], removal_size: usize)
     bound.saturating_sub((removal_size as f32).log2().ceil() as usize)
 }
 
-fn pricing_bound(fragments: &[BitSet], largest_removed: usize) -> usize {
+fn pricing_bound(fragments: &[BitSet], largest_removed: usize, matches: &Matches) -> usize {
     let n: Vec<usize> = fragments.iter().map(|f| f.count()).collect();
     let max_n = *n.iter().max().unwrap();
 
@@ -343,11 +346,9 @@ fn pricing_bound(fragments: &[BitSet], largest_removed: usize) -> usize {
 
     //distinct n_i optmization
     let mut distinct_n = vec![false; max_n + 1];
-    let mut total_distinct_n_le_m= 0;
     for &ni in &n {
-        if ni <= largest_removed && ni > 1 && !distinct_n[ni] {
+        if ni <= largest_removed && ni > 1 {
             distinct_n[ni] = true;
-            total_distinct_n_le_m += 1;
         }
     }
 
@@ -356,7 +357,7 @@ fn pricing_bound(fragments: &[BitSet], largest_removed: usize) -> usize {
     let mut p = vec![Fraction::from(1); max_n + 1];
     for t in 2..=largest_removed.min(max_n) {
         // distinct ni optimization
-        if distinct_n[t] {
+        if t == 2 || distinct_n[t] {
             p[t] = Fraction::from(0)
         } else {
             let sum_floor: usize = n.iter().map(|&ni| ni / t).sum();
@@ -379,10 +380,28 @@ fn pricing_bound(fragments: &[BitSet], largest_removed: usize) -> usize {
         }
         w[t] = p[t] + min_split;
     }
+    let mut distinct_canonical_ids = HashSet::new();
+    let mut unmatched = 0;
     
-    //MA lower bound
-    //bound changed from 0 to #total_distinct_ni_le_m
-    let mut bound = Fraction::from(total_distinct_n_le_m as u64);
+    for fragment in fragments {
+        if fragment.count() <= largest_removed
+            && fragment.count() > 1
+        {
+            match matches.canonical_id(fragment) {
+                Some(id) => { distinct_canonical_ids.insert(id); }
+                None => unmatched += 1,
+            }
+        }
+    }
+
+    let c = distinct_canonical_ids.len() + unmatched;
+        //MA lower bound
+    let min_n = *n.iter().min().unwrap();
+
+    let mut bound = Fraction::from(
+        (c + usize::from(min_n > 2)) as u64
+    );
+
     for &ni in &n {
         bound += w[ni];
     }

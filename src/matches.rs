@@ -44,6 +44,8 @@ pub struct Matches {
     matches: Vec<(usize, usize)>,
     /// Maps pairs of matched fragment indices to their indices in `matches`.
     match_to_ix: HashMap<(usize, usize), usize>,
+    //canon id hashmap
+    canonical_ids: HashMap<BitSet, usize>
 }
 
 impl DagNode {
@@ -63,6 +65,7 @@ impl Matches {
         let num_edges = mol.graph().edge_count();
         let mut dag: Vec<DagNode> = Vec::with_capacity(num_edges);
         let mut matches: Vec<(usize, usize)> = Vec::new();
+        let mut canonical_ids = HashMap::<BitSet, usize>::new();
 
         // Generate all singleton edge fragments and add them to the DAG.
         let mut parent_frag_ixs: Vec<usize> = Vec::new();
@@ -73,6 +76,7 @@ impl Matches {
 
             // Add the fragment to the DAG. Since all singleton edge fragments
             // are trivially isomorphic, give them the same canonical ID.
+            canonical_ids.insert(frag.clone(), 0);
             dag.push(DagNode::new(frag, 0));
             parent_frag_ixs.push(i);
         }
@@ -131,14 +135,28 @@ impl Matches {
                             // Add matched fragments to the DAG on first match.
                             if frag_has_match.insert(iso_ix1) {
                                 let frag1_ix = dag.len();
-                                dag.push(DagNode::new(frag1.clone(), next_canonical_id));
+                                canonical_ids.insert(
+                                    frag1.clone(),
+                                    next_canonical_id,
+                                );
+                                dag.push(DagNode::new(
+                                    frag1.clone(),
+                                    next_canonical_id,
+                                ));
                                 dag[*frag1_parent_ix].children.push(frag1_ix);
                                 iso_to_frag_ix.insert(iso_ix1, frag1_ix);
                                 child_frag_ixs.push(frag1_ix);
                             }
                             if frag_has_match.insert(iso_ix2) {
                                 let frag2_ix = dag.len();
-                                dag.push(DagNode::new(frag2.clone(), next_canonical_id));
+                                canonical_ids.insert(
+                                    frag2.clone(),
+                                    next_canonical_id,
+                                );
+                                dag.push(DagNode::new(
+                                    frag2.clone(),
+                                    next_canonical_id,
+                                ));
                                 dag[*frag2_parent_ix].children.push(frag2_ix);
                                 iso_to_frag_ix.insert(iso_ix2, frag2_ix);
                                 child_frag_ixs.push(frag2_ix);
@@ -178,7 +196,13 @@ impl Matches {
             dag,
             matches,
             match_to_ix,
+            canonical_ids,
         }
+    }
+
+    /// Return the canonical/isomorphism-class ID for a fragment if that fragment has been assigned one.
+    pub fn canonical_id(&self, fragment: &BitSet) -> Option<usize> {
+        self.canonical_ids.get(fragment).copied()
     }
 
     /// Return the number of matches.

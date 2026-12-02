@@ -285,14 +285,14 @@ pub fn bench_pricing_ff(c: &mut Criterion) {
 
     // Define datasets.
     let datasets = [
-        "checks",
-        "gdb13_1201",
-        "gdb17_200",
-        "coconut_55",
+        //"checks",
+        //"gdb13_1201",
+        //"gdb17_200",
+        //"coconut_55",
         "coconut_220",
-        "watermelon/natural-products",
-        "watermelon/peptides",
-        "watermelon/rings",
+        //"watermelon/natural-products",
+        //"watermelon/peptides",
+        // "watermelon/rings",
         "acyclic_hydrocarbons",
         // "polycyclic_hydrocarbons",
     ];
