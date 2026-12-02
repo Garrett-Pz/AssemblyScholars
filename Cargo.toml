@@ -40,3 +40,7 @@ codegen-units = 1
 name = "benchmark"
 harness = false
 
+[[bench]]
+name = "scholars"
+harness = false
+
