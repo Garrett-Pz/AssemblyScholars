@@ -61,6 +61,9 @@ pub enum Bound {
     /// Like `Int`, but uses only matchable edges as computed in
     /// [`crate::matches::Matches::matches_to_remove`].
     MatchableEdges,
+
+    //greedy-matchable-edges
+    GreedyMatchableEdges,
 }
 
 /// Edge information used in vector addition chain bounds.
@@ -108,6 +111,17 @@ pub(crate) fn match_bounds(
     matchable_edge_masks: &[Vec<BitSet>],
     bounds: &[Bound],
 ) -> usize {
+    
+    let has_match_bound = bounds.iter().any(|b| matches!(b, Bound::MatchableEdges | Bound::GreedyMatchableEdges));
+    if !has_match_bound {
+        return 2;
+    }
+
+    let matchable_edge_counts: Vec<Vec<usize>> = matchable_edge_masks
+        .iter()
+        .map(|size_masks| size_masks.iter().map(|mask| mask.count()).collect())
+        .collect();
+
     // Test different match removal sizes.
     for removal_size in 2..matchable_edge_masks.len() + 2 {
         let mut bounded = false;
@@ -116,7 +130,11 @@ pub(crate) fn match_bounds(
             bounded |= match bound_type {
                 Bound::MatchableEdges => {
                     state_index
-                        >= usable_edges_bound(matchable_edge_masks, removal_size) + best_index
+                        >= usable_edges_bound(&matchable_edge_counts, removal_size) + best_index
+                }
+                Bound::GreedyMatchableEdges => {
+                    state_index
+                        >= greedy_matchable_edges_bound(&matchable_edge_counts, removal_size) + best_index
                 }
                 _ => false,
             };
@@ -282,12 +300,11 @@ fn vec_small_frags_bound(fragments: &[BitSet], m: usize, mol: &Molecule) -> usiz
 }
 
 /// TODO
-fn usable_edges_bound(matchable_edge_masks: &[Vec<BitSet>], removal_size: usize) -> usize {
+fn usable_edges_bound(matchable_edge_counts: &[Vec<usize>], removal_size: usize) -> usize {
     let mut bound = 0;
 
-    for (frag_ix, frag) in matchable_edge_masks[removal_size - 2].iter().enumerate() {
-        let total_removable_edges = matchable_edge_masks[0][frag_ix].count();
-        let removable_edges = frag.count();
+    for (frag_ix, &removable_edges) in matchable_edge_counts[removal_size - 2].iter().enumerate() {
+        let total_removable_edges = matchable_edge_counts[0][frag_ix];
         let leftover_edges =
             (total_removable_edges - removable_edges) + (removable_edges % removal_size);
         bound += total_removable_edges
@@ -296,4 +313,21 @@ fn usable_edges_bound(matchable_edge_masks: &[Vec<BitSet>], removal_size: usize)
     }
 
     bound.saturating_sub((removal_size as f32).log2().ceil() as usize)
+}
+
+fn greedy_matchable_edges_bound(matchable_edge_counts: &[Vec<usize>], removal_size:usize) -> usize {
+    let num_frags = matchable_edge_counts[0].len();
+    let mut savings = 0;
+
+    for frag_ix in 0..num_frags {
+        let mut used_edges = 0;
+        for j in (2..=removal_size).rev() {
+            let available = matchable_edge_counts[j - 2][frag_ix] - used_edges;
+            let b_ij = available / j;
+            used_edges += j * b_ij;
+            savings += (j-1) * b_ij;
+        }
+    }
+
+    savings.saturating_sub((removal_size as f32).log2().ceil() as usize)
 }
